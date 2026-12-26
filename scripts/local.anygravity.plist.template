@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>local.anygravity</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/bin/python3</string>
+        <string>__PROXY_DIR__/proxy.py</string>
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PROXY_DIR</key>
+        <string>__PROXY_DIR__</string>
+        <key>PROVIDER_BASE_URL</key>
+        <string>__PROVIDER_BASE_URL__</string>
+        <key>PROVIDER_MODEL</key>
+        <string>__PROVIDER_MODEL__</string>
+        <key>PROVIDER_SEND_REASONING_EFFORT</key>
+        <string>__SEND_REASONING_EFFORT__</string>
+        <key>PROVIDER_SEND_SIGNATURES</key>
+        <string>__SEND_SIGNATURES__</string>
+    </dict>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>__PROXY_DIR__/proxy.log</string>
+    <key>StandardErrorPath</key>
+    <string>__PROXY_DIR__/proxy.err.log</string>
+</dict>
+</plist>
