@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo.svg" width="112" height="112" alt="AnyGravity logo">
+</p>
+
 # AnyGravity
 
 > **Platform: macOS only.** This project currently supports the macOS build of Google Antigravity. Windows and Linux are not supported yet — see [Limitations](#limitations).
@@ -10,19 +14,7 @@ It is a small local TLS intercept proxy plus a reproducible patcher. No Antigrav
 
 ## How it works
 
-```text
-Antigravity.app (patched copy)
-  LS_API_SERVER_URL = https://antigrav.localhost.localdomain.in
-        │  HTTPS :443 (via /etc/hosts → 127.0.0.1)
-        ▼
-Local TLS proxy  ~/.anygravity/proxy.py  (launchd: local.anygravity)
-  • terminates TLS with a local root CA you trust
-  • translates Gemini native API ⇄ OpenAI /chat/completions
-  • tools, streaming, thinking effort, images, thought signatures
-        │  HTTPS or HTTP (your choice)
-        ▼
-Your provider:  <PROVIDER_BASE_URL>  (model: <PROVIDER_MODEL>, optional bearer key)
-```
+![How a request travels: Antigravity.app sends HTTPS to the local proxy, which posts to your provider](assets/architecture.svg)
 
 Any provider works as long as its OpenAI-compatible endpoint accepts chat completions with tools and streaming. The API key is **optional** (leave it blank for local or unauthenticated endpoints).
 
@@ -232,6 +224,9 @@ lsof -nP -iTCP:443 -sTCP:LISTEN
 ## Files
 
 ```text
+assets/logo.svg                           project logo
+assets/architecture.svg                   request-flow diagram
+assets/social-preview.svg                 GitHub social preview source (1280x640)
 proxy/proxy.py                           local TLS intercept proxy + Gemini ⇄ OpenAI converter
 scripts/install.sh                       one-shot installer (certs, hosts, launchd, patch, swap)
 scripts/revert.sh                        restore stock Antigravity / free quota mode
