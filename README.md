@@ -1,5 +1,7 @@
 # AnyGravity
 
+> **Platform: macOS only.** This project currently supports the macOS build of Google Antigravity. Windows and Linux are not supported yet — see [Limitations](#limitations).
+
 **Bring your own provider to Google Antigravity.** Run Antigravity on any OpenAI-compatible chat endpoint — a cloud gateway like ZenMux or OpenRouter, a local LLM server like Ollama, LM Studio, vLLM or llama.cpp, or your own proxy — instead of Google's built-in quota.
 
 It is a small local TLS intercept proxy plus a reproducible patcher. No Antigravity fork and no modified releases: the patcher copies your own installed app to a backup, changes its API hostname in place (same byte length), ad-hoc re-signs the copy, and routes Antigravity's Gemini traffic to the provider base URL and API key you choose.
