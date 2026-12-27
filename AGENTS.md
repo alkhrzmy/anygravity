@@ -24,7 +24,8 @@ This repo is **AnyGravity**: it routes **Google Antigravity** on macOS through a
   - stock original saved at `~/antigravity_original.app`; patched copy at `~/antigravity_patched/Antigravity.app`
 - `/etc/hosts`: `127.0.0.1 antigrav.localhost.localdomain.in`
 - Local CA trusted in `/Library/Keychains/System.keychain` (CN `AnyGravity Local Root CA`); leaf cert SAN includes the proxy host + `generativelanguage.googleapis.com`, valid 825 days (macOS max).
-- LaunchAgent `local.anygravity` (`~/Library/LaunchAgents/local.anygravity.plist`) runs `/usr/bin/python3 ~/.anygravity/proxy.py` on **127.0.0.1:443**.
+- LaunchAgent `local.anygravity` (`~/Library/LaunchAgents/local.anygravity.plist`) runs `/usr/bin/python3 ~/.anygravity/proxy.py` on **127.0.0.1:443** (unprivileged, loopback only).
+  - Do not run the proxy as root to bind 443. On macOS a normal user gets `PermissionError` binding `127.0.0.1:443`, so `LoopbackHTTPServer` binds the IPv4 wildcard `0.0.0.0` with `IP_BOUND_IF=lo0` and `verify_request` rejects non-loopback peers. This stays reachable only from the Mac.
 - `proxy/proxy.py` converts Gemini native API requests (Antigravity) ⇄ OpenAI chat completions for the user's configured provider:
   - `PROVIDER_BASE_URL` (base URL such as `https://host/v1` or a full `.../chat/completions` URL; normalized to end in `/chat/completions`)
   - `PROVIDER_MODEL`
@@ -129,6 +130,7 @@ Validated against a real 677 KB Antigravity request (71 contents, 21 tool declar
 - Streaming (`StreamConverter`): OpenAI-compatible providers send `tool_calls` fragments by index, then possibly a `reasoning_details` chunk with signature, then `finish_reason: "tool_calls"`, then a usage chunk with `choices: []`, then `[DONE]`. Accumulate fragments; emit a single Gemini chunk with all `functionCall` parts (id + signature) followed by a `finishReason: STOP` chunk. Map `length`→`MAX_TOKENS`, `content_filter`→`SAFETY`. Ignore `choices: []` chunks.
 - Images: Gemini `inlineData` (image/*) → OpenAI `image_url` data URI. Skip `thought: true` text parts when replaying history.
 - Real Antigravity request top-level keys: `contents`, `generationConfig`, `sessionId`, `systemInstruction`, `tools` (no `toolConfig`). `maxOutputTokens` can be 65536; `thinkingConfig` has `includeThoughts` + `thinkingLevel`.
+- Listener: `LoopbackHTTPServer` in `proxy/proxy.py` keeps the unprivileged LaunchAgent loopback-only on macOS. Binding `127.0.0.1:443` as a non-root user raises `PermissionError`; binding `0.0.0.0:443` and setting Darwin `IP_BOUND_IF=lo0` works, with `verify_request` checking `is_loopback_host(client_address[0])` as defense in depth. Keep `PROXY_HOST` default `127.0.0.1` as the user-facing bind concept; never switch the LaunchAgent to root/sudo.
 - Provider config is read at import/startup from env: `PROVIDER_BASE_URL` (normalized via `normalize_chat_url`: appends `/chat/completions` unless already present), `PROVIDER_MODEL`, optional `PROVIDER_API_KEY_FILE` (empty/missing key → no `Authorization` header), and feature flags `PROVIDER_SEND_REASONING_EFFORT` / `PROVIDER_SEND_SIGNATURES`. Missing base URL or model at startup exits with a clear error.
 
 ## Patching facts
@@ -166,4 +168,5 @@ Validated against a real 677 KB Antigravity request (71 contents, 21 tool declar
 4. **Strict provider rejects optional fields**: reinstall with `PROVIDER_SEND_REASONING_EFFORT=0` and/or `PROVIDER_SEND_SIGNATURES=0` (check `~/.anygravity/proxy.err.log` for the 400 body), then start a new chat.
 5. **TLS failures**: `security verify-cert -c ~/.anygravity/server.pem -p ssl -s antigrav.localhost.localdomain.in` must exit 0; if not, re-run `bash scripts/install.sh` or trust `ca.pem` in System keychain.
 6. **Port conflict**: `lsof -nP -iTCP:443 -sTCP:LISTEN`. Only stop the old proxy process belonging to this setup; never kill unrelated PIDs.
-7. **Leaked secret**: revoke/rotate the key at the provider, replace `~/.anygravity/key.txt` (mode 600) and the key in Antigravity settings (or re-run `bash scripts/install.sh --reconfigure`); if `ca.key` leaked, run `bash scripts/revert.sh` then reinstall to generate a new CA.
+7. **`PermissionError: [Errno 13] Permission denied` binding :443**: an old `proxy.py` is installed. Copy the current `proxy/proxy.py` to `~/.anygravity/proxy.py` and kickstart `local.anygravity`; do not run the proxy as root.
+8. **Leaked secret**: revoke/rotate the key at the provider, replace `~/.anygravity/key.txt` (mode 600) and the key in Antigravity settings (or re-run `bash scripts/install.sh --reconfigure`); if `ca.key` leaked, run `bash scripts/revert.sh` then reinstall to generate a new CA.
