@@ -347,6 +347,27 @@ class StreamConverterTests(unittest.TestCase):
 
 
 class ProviderConfigTests(unittest.TestCase):
+    def test_loopback_host_detection(self):
+        for host in ("127.0.0.1", "127.0.0.2", "::1", "::ffff:127.0.0.1"):
+            self.assertTrue(proxy.is_loopback_host(host), host)
+        for host in ("0.0.0.0", "192.168.1.5", "::", "example.com", ""):
+            self.assertFalse(proxy.is_loopback_host(host), host)
+
+    def test_bind_host_for_uses_wildcard_internally_on_macos(self):
+        if sys.platform == "darwin":
+            self.assertEqual(proxy.bind_host_for("127.0.0.1"), "0.0.0.0")
+            self.assertEqual(proxy.bind_host_for("localhost"), "0.0.0.0")
+        self.assertEqual(proxy.bind_host_for("192.168.1.5"), "192.168.1.5")
+
+    def test_loopback_server_rejects_non_loopback_peers(self):
+        srv = proxy.LoopbackHTTPServer(("127.0.0.1", 0), proxy.Handler)
+        try:
+            self.assertTrue(srv.verify_request(None, ("127.0.0.1", 12345)))
+            self.assertTrue(srv.verify_request(None, ("::ffff:127.0.0.1", 12345, 0, 0)))
+            self.assertFalse(srv.verify_request(None, ("192.168.1.50", 12345)))
+        finally:
+            srv.server_close()
+
     def test_normalize_chat_url_accepts_base_or_full_endpoint(self):
         f = proxy.normalize_chat_url
         self.assertEqual(
