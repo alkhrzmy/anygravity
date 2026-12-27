@@ -18,11 +18,15 @@ Configuration (environment variables):
                                   OpenAI reasoning_details (default: 1)
   PROXY_CERT                   TLS certificate path (default: $PROXY_DIR/server.pem)
   PROXY_KEY                    TLS private key path (default: $PROXY_DIR/server.key)
-  PROXY_HOST                   bind address (default: 127.0.0.1, loopback only)
+  PROXY_HOST                   bind address (default: 127.0.0.1, loopback only;
+                               on macOS a loopback-pinned wildcard socket is
+                               used internally so :443 can bind without root)
   PROXY_PORT                   listen port (default: 443)
 """
+import ipaddress
 import json
 import os
+import socket
 import ssl
 import sys
 import urllib.error
@@ -66,6 +70,53 @@ CERT = os.environ.get("PROXY_CERT", str(CONFIG_DIR / "server.pem"))
 KEYFILE = os.environ.get("PROXY_KEY", str(CONFIG_DIR / "server.key"))
 PROXY_HOST = os.environ.get("PROXY_HOST", "127.0.0.1")
 PORT = int(os.environ.get("PROXY_PORT", "443"))
+# Darwin socket option (netinet/in.h); Python does not expose the constant.
+IP_BOUND_IF = getattr(socket, "IP_BOUND_IF", 25)
+
+
+def is_loopback_host(host):
+    """Return True for IPv4/IPv6 loopback peer addresses (v4-mapped included)."""
+    try:
+        addr = ipaddress.ip_address(str(host).split("%", 1)[0])
+    except ValueError:
+        return False
+    mapped = getattr(addr, "ipv4_mapped", None)
+    if mapped is not None:
+        addr = mapped
+    return addr.is_loopback
+
+
+def bind_host_for(host):
+    """Internal bind address for the configured listen host.
+
+    macOS refuses an unprivileged bind to 127.0.0.1:443, but allows the
+    wildcard 0.0.0.0:443. LoopbackHTTPServer pins that socket to lo0.
+    """
+    if sys.platform == "darwin" and (host == "localhost" or is_loopback_host(host)):
+        return "0.0.0.0"
+    return host
+
+
+class LoopbackHTTPServer(ThreadingHTTPServer):
+    """HTTP server reachable from loopback only.
+
+    On macOS the LaunchAgent is unprivileged. Pinning the wildcard socket to
+    lo0 with IP_BOUND_IF keeps it on the loopback interface; verify_request
+    rejects non-loopback peers as a second line of defense. Do not run the
+    proxy as root just to bind 127.0.0.1:443.
+    """
+
+    def server_bind(self):
+        if sys.platform == "darwin":
+            self.socket.setsockopt(
+                socket.IPPROTO_IP,
+                IP_BOUND_IF,
+                socket.if_nametoindex("lo0"),
+            )
+        super().server_bind()
+
+    def verify_request(self, request, client_address):
+        return bool(client_address) and is_loopback_host(client_address[0])
 
 
 def upstream_headers(api_key):
@@ -556,7 +607,7 @@ if __name__ == "__main__":
     ]
     if missing:
         sys.exit(f"[proxy] missing required config: {', '.join(missing)}")
-    server = ThreadingHTTPServer((PROXY_HOST, PORT), Handler)
+    server = LoopbackHTTPServer((bind_host_for(PROXY_HOST), PORT), Handler)
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain(CERT, KEYFILE)
     server.socket = ctx.wrap_socket(server.socket, server_side=True)
