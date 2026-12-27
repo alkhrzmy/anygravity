@@ -84,7 +84,7 @@ The installer:
 2. creates a local root CA + TLS certificate for `antigrav.localhost.localdomain.in` (leaf cert valid 825 days, the macOS maximum)
 3. trusts the root CA in the System keychain
 4. adds `127.0.0.1 antigrav.localhost.localdomain.in` to `/etc/hosts`
-5. installs and starts the LaunchAgent (`~/Library/LaunchAgents/local.anygravity.plist`), proxy listening on `127.0.0.1:443`
+5. installs and starts the LaunchAgent (`~/Library/LaunchAgents/local.anygravity.plist`), proxy reachable on `127.0.0.1:443` (loopback only)
 6. backs up stock Antigravity to `~/antigravity_original.app`, builds + signs a patched copy in `~/antigravity_patched/Antigravity.app`, and installs it to `/Applications/Antigravity.app`
 
 Then:
@@ -200,6 +200,7 @@ The installer reuses your saved provider config and key, refreshes `~/antigravit
 | Model never calls tools on a local LLM | Make sure the loaded model supports tool calling and the local server exposes OpenAI tools/streaming. Try a tool-capable model such as `qwen3:8b` in Ollama. |
 | TLS / certificate errors in the app | `security verify-cert -c ~/.anygravity/server.pem -p ssl -s antigrav.localhost.localdomain.in` should succeed. If not, re-run the CA trust step by running `bash scripts/install.sh` again. |
 | Installer says **port 443 is already in use** | Run `lsof -nP -iTCP:443 -sTCP:LISTEN` to see the process. Stop only the old proxy — never blind-kill a port (on macOS, `lsof -ti :443` without `-nP` can return unrelated PIDs). |
+| Proxy log shows `PermissionError: [Errno 13] Permission denied` binding port 443 | You are running an old `proxy.py` that binds `127.0.0.1:443` directly; macOS denies that to a normal user. Update to the current proxy (it binds a wildcard socket pinned to `lo0` and rejects non-loopback peers). Do **not** run the proxy as root. |
 | Installer cannot write `/Applications` | macOS App Management/privacy restriction. Run `install.sh` from Terminal (grant Full Disk Access if asked), or do the final swap manually: `sudo rm -rf /Applications/Antigravity.app`, `sudo ditto ~/antigravity_patched/Antigravity.app /Applications/Antigravity.app`, `sudo xattr -cr /Applications/Antigravity.app`. |
 | No requests in the proxy log, app still answers normally | Patch or hosts entry is missing. Check `grep antigrav /etc/hosts`, confirm the installed app has `antigrav` (re-run `bash scripts/install.sh`), and confirm the LaunchAgent is running: `launchctl print "gui/$(id -u)/local.anygravity" | grep -E "state|pid"`. |
 | Can't log in to Antigravity after reverting | Make sure the stock app was restored (reinstall from Google if needed), localhost hosts lines are gone, and you are signing in with Google rather than the BYOK key field. |
@@ -250,7 +251,7 @@ AGENTS.md                                instructions for AI coding agents worki
 ## Security notes
 
 - The proxy creates a local root CA trusted by your macOS System keychain. Its private key lives in `~/.anygravity/ca.key` (directory mode `700`, files mode `600`). Anyone who obtains that key can sign certificates your Mac trusts — protect it, and run `bash scripts/revert.sh` when you no longer need the setup.
-- The proxy listens on **127.0.0.1:443 only** (loopback).
+- The proxy is reachable on **127.0.0.1:443 only** (loopback). On macOS a normal user cannot bind `127.0.0.1:443`, so `proxy.py` binds a wildcard IPv4 socket pinned to the loopback interface (`IP_BOUND_IF=lo0`) and rejects any non-loopback peer address in `verify_request`. Never run it as root to work around the permission error.
 - Your provider API key is stored in plain text in `~/.anygravity/key.txt` (mode `600`) because the LaunchAgent needs to read it at boot. `bash scripts/revert.sh --purge` deletes it. Never commit `key.txt`, `config.env`, `*.pem`, `*.key`, or captured request bodies; `.gitignore` covers the usual names.
 - The proxy ignores the API key Antigravity sends and uses `~/.anygravity/key.txt` for upstream requests. For cloud providers, keep the key pasted into Antigravity's BYOK setting the same as the one in `key.txt`.
 
